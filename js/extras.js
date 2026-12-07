@@ -28,6 +28,7 @@ VIEWS.backup = {
       '<div class="paper-card form"><p class="status ' + 'ok' + '">' + icon('check') + '<span>' + (S.local ? '<b>Kept on this device.</b> ' + memList().length + ' pages, ' + nP + ' pictures and ' + S.affirmations.size + ' affirmations live in this browser on this device only. They are not sent anywhere. Clearing your browser data would remove them, so save a backup file and your photos now and then.' : '<b>Saved privately to your Claude account.</b> ' + memList().length + ' pages, ' + nP + ' pictures and ' + S.affirmations.size + ' affirmations, the same on your phone, tablet and computer. Changes save by themselves.') + '</span></p></div>' +
       '<h3 class="sub-h">Keep a spare copy</h3><div class="paper-card form">' +
       '<button class="btn wide" data-act="bk-save">' + icon('download') + '<span>Save a backup file</span></button><p class="comp-note">Every page, story, caption, affirmation and setting in one small file.' + (last ? ' Last saved ' + esc(fmtShort(last)) + '.' : ' You have not saved one yet.') + '</p>' +
+      '<button class="btn wide ghost" data-act="bk-full">' + icon('cloud') + '<span>Save a complete copy, photos included</span></button><p class="comp-note">One larger file with every page and every picture inside it. Use this to move your whole scrapbook to another device or app, then choose it under “Bring a backup back” there.</p>' +
       '<button class="btn wide ghost" data-act="bk-photos">' + icon('image') + '<span>Save all my photos</span></button><p class="comp-note">Your original pictures, exactly as you added them, in one folder file (a “zip”).</p>' +
       '<button class="btn wide ghost" data-act="bk-stories">' + icon('book') + '<span>Save my stories as words</span></button>' +
       '<button class="btn wide ghost" data-act="bk-pdf">' + icon('stack') + '<span>Save a printable scrapbook</span></button><p class="comp-note">One page per memory, ready to print. To save a single page, open it and tap “Save page”.</p></div>' +
@@ -40,6 +41,14 @@ VIEWS.backup = {
 ACT['bk-save'] = async () => {
   const ok = await saveFile('my-scrapbook-backup-' + todayISO() + '.json', new Blob([JSON.stringify(backupData())], { type: 'application/json' }));
   if (ok) { Store.saveSettings({ lastBackup: todayISO() }); toast('Backup saved', 'ok'); render(); }
+};
+const blobToData = b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = rej; f.readAsDataURL(b); });
+ACT['bk-full'] = async () => {
+  const t = toast('Gathering every page and picture…', 'busy', 0); const data = backupData(); data.blobs = {}; let n = 0, missed = 0;
+  const ids = new Set(); Object.values(data.photos || {}).forEach(p => { if (p.asset) ids.add(p.asset); if (p.thumb) ids.add(p.thumb); });
+  for (const id of ids) { try { const r = await fetch(assetUrl(id)); if (!r.ok) throw 0; data.blobs[id] = await blobToData(await r.blob()); n++; t.textContent = 'Gathered ' + n + ' of ' + ids.size + ' pictures…'; } catch (e) { missed++; } }
+  t.remove();
+  if (await saveFile((typeof bookTitle === 'function' ? 'my-scrapbook' : 'ellanas-scrapbook') + '-complete-' + todayISO() + '.json', new Blob([JSON.stringify(data)], { type: 'application/json' }))) toast('Complete copy saved' + (missed ? ' (' + missed + " pictures couldn't be reached)" : ''), missed ? 'warn' : 'ok', 4000);
 };
 ACT['bk-stories'] = async () => { if (await saveFile('my-scrapbook-stories-' + todayISO() + '.txt', new Blob([storiesText()], { type: 'text/plain' }))) toast('Stories saved', 'ok'); };
 ACT['bk-photos'] = async () => {
@@ -75,7 +84,20 @@ ACT['bk-restore'] = () => {
     if (!total) { toast('Everything in that backup is already in your scrapbook.', 'ok', 4500); return; }
     const ok = await confirmBox('Bring back ' + total + (total === 1 ? ' item?' : ' items?'), plan.memories.length + ' pages, ' + plan.photos.length + ' pictures, ' + plan.affirmations.length + ' affirmations and ' + plan.people.length + ' people or pets are in this backup but not in your scrapbook. Nothing you have now will be changed.', 'Bring them back');
     if (!ok) return;
+    const blobs = data.blobs || {}; const moved = {}; let lost = 0;
+    if (Object.keys(blobs).length && S.caps.assets) {
+      const t = toast('Bringing your pictures across…', 'busy', 0); let k = 0;
+      const bring = async id => { if (!id || !blobs[id]) return id; if (moved[id]) return moved[id]; try { const b = await (await fetch(blobs[id])).blob(); moved[id] = (await uploadBlob(b, b.type)).id; return moved[id]; } catch (e) { lost++; return id; } };
+      for (const id of plan.photos) { const p = data.photos[id]; p.asset = await bring(p.asset); if (p.thumb) p.thumb = await bring(p.thumb); k++; t.textContent = 'Brought across ' + k + ' of ' + plan.photos.length + ' pictures…'; }
+      t.remove();
+    }
     Object.keys(plan).forEach(c => plan[c].forEach(id => Store.put(c, id, data[c][id])));
+    if (data.settings && typeof data.settings === 'object') { const st = data.settings, patch = {};
+      const loved = Array.from(new Set((S.settings.loved || []).concat(Array.isArray(st.loved) ? st.loved.map(String) : []))).slice(-40); if (loved.length) patch.loved = loved;
+      if (Array.isArray(st.cats)) { const have = new Set(cats().map(c => c.id)); const extra = st.cats.filter(c => c && c.id && c.name && !have.has(c.id)); if (extra.length) patch.cats = cats().concat(extra); }
+      if (!S.settings.name && st.name) patch.name = String(st.name).slice(0, 30);
+      if (Object.keys(patch).length) Store.saveSettings(patch); }
+    if (lost) toast(lost + " pictures couldn't be brought across.", 'warn');
     toast('Brought back ' + total + (total === 1 ? ' item' : ' items'), 'ok'); render();
   };
   inp.click();
