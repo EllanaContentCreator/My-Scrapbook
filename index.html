@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>My Scrapbook</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8ebe4">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scrapbook">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Allura&family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Nunito:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <div id="view" aria-live="polite">
+    <div class="loading">
+      <div class="loading-shell"></div>
+      <p class="script">Opening your scrapbook…</p>
+    </div>
+  </div>
+</div>
+<div id="drawer-root"></div>
+<div id="modal-root"></div>
+<div id="toast-root" role="status" aria-live="polite"></div>
+<input type="file" id="file-photos" accept="image/*" multiple hidden>
+<input type="file" id="file-one" accept="image/*" hidden>
+<input type="file" id="file-backup" accept=".json,application/json" hidden>
+<script src="js/icons.js"></script>
+<script src="js/core.js"></script>
+<script src="js/home.js"></script>
+<script src="js/page.js"></script>
+<script src="js/affirm.js"></script>
+<script src="js/companion.js"></script>
+<script src="js/studio.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/boot.js"></script>
+</body>
+</html>
