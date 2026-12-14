@@ -312,8 +312,9 @@ async function storePhotoFile(file, extra) {
 function pickFiles(multiple) {
   return new Promise(res => {
     const inp = multiple ? $('#file-photos') : $('#file-one');
-    inp.value = '';
+    try { inp.value = ''; } catch (e) { /* some pickers do not allow this */ }
     inp.onchange = () => res(Array.from(inp.files || []));
+    inp.oncancel = () => res([]);
     inp.click();
   });
 }
@@ -441,6 +442,7 @@ ACT.menu = () => {
     item('home', 'book', 'Contents') +
     item('affirm', 'heart', "Today's affirmation") +
     item('review', 'sparkle', 'Tell me about a moment', n ? '<i class="pill-n">' + n + ' waiting</i>' : '') +
+    item('inbox', 'download', 'My daily inbox', (typeof IB !== 'undefined' && IB.items.length) ? '<i class="pill-n">' + IB.items.length + ' new</i>' : '') +
     item('gallery', 'image', 'Photo collection') +
     item('calendar', 'calendar', 'Calendar') +
     item('people', 'users', 'My people and pets') +

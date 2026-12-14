@@ -123,7 +123,7 @@ VIEWS.affirm = {
       '<button class="btn wide' + (a.fav ? ' is-on' : '') + '" data-act="aff-fav" aria-pressed="' + (a.fav ? 'true' : 'false') + '">' + icon(a.fav ? 'heartfill' : 'heart') + '<span>' + (a.fav ? 'Saved in favourites' : 'Save to favourites') + '</span></button>' +
       '<button class="btn wide ghost" data-act="aff-scrap">' + icon(a.memId && getMem(a.memId) && !getMem(a.memId).deleted ? 'check' : 'plus') + '<span>' + (a.memId && getMem(a.memId) && !getMem(a.memId).deleted ? 'In your scrapbook — open page' : 'Add to scrapbook') + '</span></button>' +
       '<div class="ptools aff-tools">' + tool('go-past', 'book', 'Previous affirmations') + tool('aff-share', 'share', 'Share') + tool('aff-save', 'download', 'Save as picture') + tool('aff-wall', 'phone', 'Phone wallpaper') + tool('aff-art', 'palette', 'Change artwork') + tool('aff-new', 'wand', 'Different words') + '</div>' +
-      '<p class="aff-source">' + (a.source === 'claude' ? 'Written for you this ' + (a.slot === 'pm' ? 'evening' : 'morning') + ' by Claude.' : a.source === 'mine' ? 'Your own words.' : 'From your scrapbook’s built-in collection.') + '</p>' +
+      '<p class="aff-source">' + (a.source === 'claude' ? 'Written for you this ' + (a.slot === 'pm' ? 'evening' : 'morning') + ' by Claude.' : a.source === 'chatgpt' ? 'Brought in from your daily inbox.' : a.source === 'mine' ? 'Your own words.' : 'From your scrapbook’s built-in collection.') + '</p>' +
       '</section>' + footArt('one lovely thought at a time');
   },
   after() { ensureAffirmations(); }

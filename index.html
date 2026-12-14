@@ -27,9 +27,12 @@
 <div id="drawer-root"></div>
 <div id="modal-root"></div>
 <div id="toast-root" role="status" aria-live="polite"></div>
-<input type="file" id="file-photos" accept="image/*" multiple hidden>
-<input type="file" id="file-one" accept="image/*" hidden>
-<input type="file" id="file-backup" accept=".json,application/json" hidden>
+<div class="pickers" aria-hidden="true">
+<input type="file" id="file-photos" accept="image/*" multiple tabindex="-1">
+<input type="file" id="file-one" accept="image/*" tabindex="-1">
+<input type="file" id="file-backup" tabindex="-1">
+<input type="file" id="file-any" multiple tabindex="-1">
+</div>
 <script src="js/icons.js"></script>
 <script src="js/core.js"></script>
 <script src="js/home.js"></script>
@@ -38,6 +41,7 @@
 <script src="js/companion.js"></script>
 <script src="js/studio.js"></script>
 <script src="js/extras.js"></script>
+<script src="js/inbox.js"></script>
 <script src="js/boot.js"></script>
 </body>
 </html>

@@ -11,6 +11,7 @@ function onReady() {
   setTimeout(() => {
     try { ensureAffirmations(); } catch (e) { /* shown on the affirmation screen */ }
     try { ensureWeekly(); } catch (e) { /* tried again next visit */ }
+    try { inboxIntake(); } catch (e) { /* shared things wait until next time */ }
   }, 400);
   setInterval(() => { try { ensureAffirmations(); if (S.route.name === 'home' && !isTyping() && !document.querySelector('#modal-root > *, #drawer-root > *')) render(); } catch (e) { /* next tick */ } }, 10 * 60 * 1000);
 }

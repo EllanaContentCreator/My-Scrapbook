@@ -512,3 +512,26 @@ textarea.field.hand{font-family:var(--hand);font-size:calc(1.4rem*var(--hand-sca
 .install-txt b{white-space:nowrap}
 .install-txt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 a.btn{text-decoration:none}
+
+/* file choosers: kept in the page (not display:none) so Android always opens them */
+.pickers{position:fixed;left:-200vw;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
+/* my daily inbox */
+.ib-card{padding:12px 14px 6px}
+.ib-head{display:flex;align-items:center;gap:10px;min-height:44px}
+.ib-head b{display:inline-flex;align-items:center;gap:6px;font-family:var(--head);font-size:1.2rem;color:var(--plum)}
+.ib-head small{flex:1;font:700 .7rem var(--ui);letter-spacing:.04em;color:var(--plum2);text-align:right}
+.ib-tick{position:relative;width:30px;height:30px;flex:none;display:block}
+.ib-tick input{position:absolute;inset:-7px;width:44px;height:44px;margin:0;opacity:0;cursor:pointer}
+.ib-tick i{position:absolute;inset:0;border-radius:9px;border:2px solid var(--gold);background:#fffdfb}
+.ib-tick input:checked+i{background:linear-gradient(180deg,var(--rose-a),var(--rose-b));border-color:var(--gold2)}
+.ib-tick input:checked+i::after{content:"";position:absolute;left:9px;top:4px;width:7px;height:13px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.ib-tick input:focus-visible+i{outline:3px solid var(--sea)}
+.ib-card .lab{margin:8px 0}
+.ib-pic{display:flex;gap:12px;align-items:flex-start}
+.ib-pic img{width:38%;max-width:170px;border-radius:8px;border:5px solid #fffdf9;box-shadow:var(--shadow);transform:rotate(-1.5deg);flex:none;margin-top:10px}
+.ib-pic>div{flex:1;min-width:0}
+.ib-link{margin:2px auto 4px;padding:6px 10px}
+select.field{appearance:auto;font-size:1.05rem}
+.ib-steps{margin:0;padding-left:1.2em}.ib-steps li{margin:4px 0}
+.comp-note.center{text-align:center;margin-top:16px}.comp-note.center .ic{width:1em;height:1em;vertical-align:-.12em}
+.inbox .btn[disabled]{opacity:.6}

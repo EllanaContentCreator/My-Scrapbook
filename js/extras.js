@@ -32,7 +32,7 @@ VIEWS.backup = {
       '<button class="btn wide ghost" data-act="bk-photos">' + icon('image') + '<span>Save all my photos</span></button><p class="comp-note">Your original pictures, exactly as you added them, in one folder file (a “zip”).</p>' +
       '<button class="btn wide ghost" data-act="bk-stories">' + icon('book') + '<span>Save my stories as words</span></button>' +
       '<button class="btn wide ghost" data-act="bk-pdf">' + icon('stack') + '<span>Save a printable scrapbook</span></button><p class="comp-note">One page per memory, ready to print. To save a single page, open it and tap “Save page”.</p></div>' +
-      '<h3 class="sub-h">Bring a backup back</h3><div class="paper-card form"><button class="btn wide ghost" data-act="bk-restore">' + icon('undo') + '<span>Choose a backup file</span></button><p class="comp-note">Only brings back what is missing. Nothing you have now is replaced or removed.</p></div>' +
+      '<h3 class="sub-h">Bring a backup back</h3><div class="paper-card form"><button class="btn wide ghost" data-act="bk-restore">' + icon('undo') + '<span>Choose a backup file</span></button><p class="comp-note">Only brings back what is missing. Nothing you have now is replaced or removed. If the file holds new stories or pictures instead of a backup, they go to your daily inbox for you to check first.</p><button class="btn wide ghost" data-act="go" data-to="inbox">' + icon('download') + '<span>Open my daily inbox</span></button></div>' +
       '<h3 class="sub-h">Trash' + (tr.length ? ' (' + tr.length + ')' : '') + '</h3>' +
       (tr.length ? '<div class="timeline">' + tr.map(m => { const c = coverPhoto(m); return '<div class="tl-row trash-row">' + (c ? '<img src="' + esc(photoSrc(c)) + '" alt="">' : '<span class="tl-blank">' + icon(memIcon(m)) + '</span>') + '<span><b>' + esc(m.title || 'Untitled memory') + '</b><small>Put away ' + esc(fmtShort(String(m.deleted).slice(0, 10))) + '</small></span><button class="btn sm" data-act="tr-back" data-id="' + m.id + '">Bring back</button><button class="mini" data-act="tr-del" data-id="' + m.id + '" aria-label="Remove for good">' + icon('trash') + '</button></div>'; }).join('') + '</div>' : '<div class="empty small"><p>The trash is empty. Pages you put away wait here until you decide.</p></div>') +
       '</section>' + footArt('');
@@ -73,11 +73,9 @@ ACT['bk-photos'] = async () => {
     if (await saveFile('my-scrapbook-photos-' + todayISO() + '.zip', blob)) toast(n + ' photos saved' + (missed ? ' (' + missed + " couldn't be reached)" : ''), missed ? 'warn' : 'ok');
   } catch (e) { t.remove(); toast("Your photos couldn't be gathered just now. Please try again.", 'warn'); }
 };
-ACT['bk-restore'] = () => {
-  const inp = $('#file-backup'); inp.value = '';
-  inp.onchange = async () => {
-    const f = inp.files && inp.files[0]; if (!f) return;
-    let data; try { data = JSON.parse(await f.text()); } catch (e) { data = null; }
+/* Brings back only what is missing. Nothing already in the scrapbook is replaced or removed. */
+async function restoreBackup(data) {
+  try {
     if (!data || !data.memories || typeof data.memories !== 'object') { toast("That doesn't look like a scrapbook backup file.", 'warn'); return; }
     const plan = {}; let total = 0;
     ['memories', 'photos', 'affirmations', 'people'].forEach(c => { plan[c] = Object.keys(data[c] || {}).filter(id => !S[c].has(id) && /^[A-Za-z0-9_-]{1,80}$/.test(id) && data[c][id] && typeof data[c][id] === 'object'); total += plan[c].length; });
@@ -99,9 +97,10 @@ ACT['bk-restore'] = () => {
       if (Object.keys(patch).length) Store.saveSettings(patch); }
     if (lost) toast(lost + " pictures couldn't be brought across.", 'warn');
     toast('Brought back ' + total + (total === 1 ? ' item' : ' items'), 'ok'); render();
-  };
-  inp.click();
-};
+  } catch (e) { toast("That backup couldn't be brought back just now. Nothing you have was changed. Please try again.", 'warn'); render(); }
+}
+/* Any file can be chosen (Android often hides .json files when a picker asks for them by type); what it is gets worked out from its contents. */
+ACT['bk-restore'] = () => ibChoose('file-backup');
 ACT['tr-back'] = el => { const m = S.memories.get(el.dataset.id); if (!m) return; const c = Object.assign({}, m); delete c.deleted; c.updatedAt = new Date().toISOString(); Store.put('memories', el.dataset.id, c); toast('Back in your scrapbook', 'ok'); render(); };
 ACT['tr-del'] = async el => {
   const m = getMem(el.dataset.id); if (!m) return;

@@ -63,6 +63,7 @@ VIEWS.home = {
       '<button class="daynote" data-act="go" data-to="affirm"><i class="tapeb"></i><b>' + esc(greet + (s.name ? ', ' + s.name : '')) + ' ' + icon('heart') + '</b>' +
       (aff ? '<em>' + esc(String(aff.text || '').replace(/\*/g, '')) + '</em><small>' + (aff.slot === 'pm' ? "Tonight's reflection" : "Today's affirmation") + ' — tap to open</small>' : '<em>Your affirmation for today is on its way…</em><small>Tap to open your affirmation sanctuary</small>') + '</button>' +
       (sug ? '<button class="sugnote" data-act="go" data-to="review">' + icon('sparkle') + '<span>' + sug + (sug === 1 ? ' little moment is' : ' little moments are') + ' waiting for you to look at</span>' + icon('right') + '</button>' : '') +
+      (typeof inboxNote === 'function' ? inboxNote() : '') +
       '</section>' +
       '<section class="contents">' +
       '<div class="contents-head">' + flourish('fl-l') + '<h2>Contents</h2>' + flourish('fl-r') + '</div>' +
