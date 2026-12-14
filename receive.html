@@ -1,23 +1,37 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Bring in a memory</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"><title>Bring in a memory</title>
 <style>body{background:#fff5ec;color:#512d43;font:18px Georgia,serif;margin:0;padding:32px 22px;text-align:center;line-height:1.5}main{max-width:440px;margin:10vh auto}a{color:#512d43}</style>
 <main><h1>Ellana’s Scrapbook</h1><p id="message" role="status">Bringing your memory into your private inbox…</p><p><a href="./#inbox">Open my daily inbox</a></p></main>
 <script>
 (async function(){
  const msg=document.getElementById('message');
+ function decode(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw Error('This transfer link is incomplete.');s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
  try {
-  const prefix='#in=';
-  if(!location.hash.startsWith(prefix)){msg.textContent='Your scrapbook is ready. No new memory was attached to this link.';return;}
-  let encoded=location.hash.slice(prefix.length).replace(/-/g,'+').replace(/_/g,'/');
-  if(encoded.length>700000||!/^[A-Za-z0-9+/=]+$/.test(encoded))throw Error('This transfer is too large or incomplete.');
-  encoded+='='.repeat((4-encoded.length%4)%4);
-  const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
-  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  const h=location.hash; let text;
+  if(h.startsWith('#secure=')){
+   const parts=h.slice(8).split('.');
+   if(parts.length!==2||!/^[a-f0-9]{24}$/.test(parts[0])||!/^[A-Za-z0-9_-]{43}$/.test(parts[1]))throw Error('This transfer link is incomplete.');
+   if(!window.crypto||!crypto.subtle)throw Error('Open your scrapbook in Chrome to use this private transfer.');
+   const keyBytes=decode(parts[1]);
+   const res=await fetch('./transfers/'+parts[0]+'.json',{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+   if(!res.ok)throw Error('The encrypted memory could not be reached.');
+   const raw=await res.text();if(raw.length>12000000)throw Error('This transfer is too large.');
+   const envelope=JSON.parse(raw);if(envelope.v!==1||typeof envelope.iv!=='string'||typeof envelope.ciphertext!=='string')throw Error('The encrypted memory is incomplete.');
+   const iv=decode(envelope.iv);if(iv.length!==12)throw Error('Invalid encrypted memory.');
+   const key=await crypto.subtle.importKey('raw',keyBytes,{name:'AES-GCM'},false,['decrypt']);
+   let plain;try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,decode(envelope.ciphertext));}catch(e){throw Error('This private link could not unlock the memory.');}
+   text=new TextDecoder('utf-8',{fatal:true}).decode(plain);
+  }else if(h.startsWith('#in=')){
+   let encoded=h.slice(4).replace(/-/g,'+').replace(/_/g,'/');
+   if(encoded.length>700000||!/^[A-Za-z0-9+/=]+$/.test(encoded))throw Error('This transfer is too large or incomplete.');
+   encoded+='='.repeat((4-encoded.length%4)%4);
+   text=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)));
+  }else{msg.textContent='Your scrapbook is ready. No new memory was attached to this link.';return;}
   const data=JSON.parse(text);
   if(!data||!Array.isArray(data.memories)||!data.memories.length||data.memories.length>20||!data.memories.every(m=>m&&typeof m.title==='string'&&typeof m.story==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(m.date)))throw Error('This is not a complete scrapbook memory.');
-  history.replaceState(null,'',location.pathname);
   const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('my-scrapbook-share',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('items'))r.result.createObjectStore('items',{autoIncrement:true});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(Error('This browser could not open your inbox.'));r.onblocked=()=>reject(Error('Your inbox is busy.'));});
   try {await new Promise((resolve,reject)=>{const tx=db.transaction('items','readwrite');tx.objectStore('items').add({title:'Scrapbook memory',text,files:[],at:Date.now()});tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(Error('This browser could not save your memory.'));});}finally{db.close();}
+  history.replaceState(null,'',location.pathname);
   msg.textContent='Your memory is ready to review. Opening your scrapbook…';
   location.replace('./?shared='+Date.now()+'#inbox');
  } catch(e) {msg.textContent='The memory was not transferred. '+(e&&e.message?e.message:'Please try your original link again.')+' Your existing scrapbook has not been changed.';}
