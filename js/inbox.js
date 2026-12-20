@@ -153,7 +153,7 @@ function ibAdd(items, opts) {
   return { added: fresh.length, dups };
 }
 function ibItem(key) { return IB.items.find(x => x.key === key); }
-function ibDrop(it) { if (it.url) { try { URL.revokeObjectURL(it.url); } catch (e) { /* gone already */ } } IB.items = IB.items.filter(x => x !== it); IB.items.forEach(x => { if (x.goes === it.key) x.goes = 'collection'; }); }
+function ibDrop(it) { if (typeof magicReceipt === 'function') magicReceipt(it); if (it.url) { try { URL.revokeObjectURL(it.url); } catch (e) { /* gone already */ } } IB.items = IB.items.filter(x => x !== it); IB.items.forEach(x => { if (x.goes === it.key) x.goes = 'collection'; }); }
 function ibSay(r, what) {
   if (r.added) toast(r.added + (r.added === 1 ? ' thing is' : ' things are') + ' waiting below' + (r.dups ? ' (' + r.dups + ' already in your scrapbook)' : ''), 'ok', 3200);
   else if (r.dups) toast('That is already in your scrapbook, so nothing was added twice.', 'ok', 4200);
@@ -308,7 +308,7 @@ VIEWS.inbox = {
     const on = IB.items.filter(x => x.on).length; const installed = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
     const stories = IB.items.filter(x => x.kind === 'story'); const recent = memList().slice(0, 12);
     const tick = it => '<label class="ib-tick"><input type="checkbox" data-change="ib-f" data-k="' + it.key + '" data-f="on"' + (it.on ? ' checked' : '') + ' aria-label="Add this one"><i></i></label>';
-    const from = it => it.src === 'share' ? 'Shared in' : it.src === 'file' ? 'From your phone or Drive' : 'Pasted in';
+    const from = it => it.src === 'magic' ? 'From Bluey, with love' : it.src === 'share' ? 'Shared in' : it.src === 'file' ? 'From your phone or Drive' : 'Pasted in';
     const head = (it, label, ic) => '<div class="ib-head">' + tick(it) + '<b>' + icon(ic) + label + '</b><small>' + from(it) + '</small><button class="mini" data-act="ib-x" data-k="' + it.key + '" aria-label="Not this one">' + icon('close') + '</button></div>';
     const date = it => '<label class="lab">When<input class="field" type="date" data-change="ib-f" data-k="' + it.key + '" data-f="date" value="' + esc(ibDate(it.date) || todayISO()) + '"></label>';
     const card = it => {
@@ -335,7 +335,7 @@ VIEWS.inbox = {
       (IB.items.length ? '<h3 class="sub-h">Waiting to go in (' + IB.items.length + ')</h3>' + IB.items.map(card).join('') +
         '<button class="btn wide" id="ib-commit" data-act="ib-commit">' + icon('check') + '<span>' + (on ? 'Add ' + on + (on === 1 ? ' thing' : ' things') + ' to my scrapbook' : 'Nothing ticked yet') + '</span></button>' +
         '<button class="linkbtn" data-act="ib-clear">Clear the waiting list</button>' : '') +
-      '<h3 class="sub-h">Bring something in</h3><div class="paper-card form">' +
+      (typeof magicPanel === 'function' ? magicPanel() : '') + '<h3 class="sub-h">Bring something in</h3><div class="paper-card form">' +
       '<label class="lab">Paste words from ChatGPT<textarea class="field" id="ib-paste" rows="4" data-input="ib-paste" placeholder="Press and hold here, then tap Paste">' + esc(IB.paste) + '</textarea></label>' +
       '<button class="btn wide" data-act="ib-paste-add">' + icon('plus') + '<span>Add what I pasted</span></button>' +
       '<button class="btn wide ghost" data-act="ib-pics">' + icon('image') + '<span>Choose pictures from my phone</span></button><p class="comp-note">Opens your Gallery. Pictures saved from ChatGPT are in there, usually at the top.</p>' +
@@ -350,3 +350,4 @@ VIEWS.inbox = {
       '</section>' + footArt('');
   },
 };
+

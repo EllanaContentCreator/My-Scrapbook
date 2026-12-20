@@ -11,9 +11,10 @@ function onReady() {
   setTimeout(() => {
     try { ensureAffirmations(); } catch (e) { /* shown on the affirmation screen */ }
     try { ensureWeekly(); } catch (e) { /* tried again next visit */ }
+    try { magicSync(false); } catch (e) { /* next visit */ }
     try { inboxIntake(); } catch (e) { /* shared things wait until next time */ }
   }, 400);
-  setInterval(() => { try { ensureAffirmations(); if (S.route.name === 'home' && !isTyping() && !document.querySelector('#modal-root > *, #drawer-root > *')) render(); } catch (e) { /* next tick */ } }, 10 * 60 * 1000);
+  setInterval(() => { try { magicSync(false); ensureAffirmations(); if (S.route.name === 'home' && !isTyping() && !document.querySelector('#modal-root > *, #drawer-root > *')) render(); } catch (e) { /* next tick */ } }, 10 * 60 * 1000);
 }
 window.addEventListener('error', () => { if (!S.ready) { S.loadNote = 'Something went wrong while opening. Please reload the page.'; renderLoading(); } });
 Store.init().catch(() => { S.loadNote = 'Your scrapbook could not be opened. Please reload the page.'; renderLoading(); });
@@ -57,3 +58,4 @@ if ('serviceWorker' in navigator && window.top === window && (location.protocol 
   };
   window.addEventListener('load', () => setTimeout(show, 1500));
 })();
+
