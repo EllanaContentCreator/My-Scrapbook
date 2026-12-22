@@ -131,7 +131,10 @@ const Store = {
       const out = { settings: S.settings, seen: S.seen };
       COLLS.forEach(c => { out[c] = Object.fromEntries(S[c]); });
       localStorage.setItem('my-scrapbook-v1', JSON.stringify(out));
-    } catch (e) { /* storage may be unavailable */ }
+    } catch (e) {
+      S.sync = 'error'; setSyncBadge();
+      throw Object.assign(new Error('This device could not save your scrapbook.'), { code: 'quota_or_state' });
+    }
   },
   applySnap(c, snap) {
     const map = S[c]; const seen = new Set();
@@ -150,15 +153,17 @@ const Store = {
     setSyncBadge();
   },
   put(c, id, obj) {
+    const had = S[c].has(id), previous = S[c].get(id);
     S[c].set(id, obj);
-    this.queue(c + '/' + id, obj);
+    try { this.queue(c + '/' + id, obj); }
+    catch (e) { if (had) S[c].set(id, previous); else S[c].delete(id); throw e; }
   },
   remove(c, id) {
     S[c].delete(id);
     this.queue(c + '/' + id, this.DELETE);
   },
   queue(path, obj) {
-    if (S.local) { this.saveLocal(); return; }
+    if (S.local) { this.saveLocal(); S.sync = 'local'; setSyncBadge(); return; }
     this.pending.set(path, obj); S.sync = 'saving'; setSyncBadge(); this.pump(path);
   },
   async pump(path) {
@@ -209,7 +214,10 @@ function setSyncBadge() {
   b.className = 'sync ' + st;
   b.textContent = st === 'saving' ? 'Saving…' : st === 'error' ? 'Not saved — tap to retry' : '';
   b.hidden = !(st === 'saving' || st === 'error');
-  b.onclick = st === 'error' ? () => { S.sync = 'saving'; Array.from(Store.pending.keys()).forEach(p => Store.pump(p)); if (!Store.pending.size) { S.sync = 'saved'; } setSyncBadge(); } : null;
+  b.onclick = st === 'error' ? () => {
+    if (S.local) { try { Store.saveLocal(); S.sync = 'local'; } catch (e) { S.sync = 'error'; } setSyncBadge(); return; }
+    S.sync = 'saving'; Array.from(Store.pending.keys()).forEach(p => Store.pump(p)); if (!Store.pending.size) { S.sync = 'saved'; } setSyncBadge();
+  } : null;
 }
 
 /* ---------- memories & photos ---------- */

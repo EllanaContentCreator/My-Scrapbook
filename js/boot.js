@@ -2,7 +2,8 @@
 'use strict';
 const _go = ACT.go;
 ACT.go = el => { if (el.dataset.to === 'affirm') S.ui.affId = null; if (el.dataset.to !== 'studio' && S.ui.preview) { S.ui.preview = null; applyLook(); } _go(el); };
-function onReady() {
+async function onReady() {
+  try { await InboxDisk.init(); } catch (e) { toast('Your waiting inbox could not be opened. Existing scrapbook pages are safe.', 'warn'); }
   applyLook();
   S.route = parseHash(location.hash);
   render();

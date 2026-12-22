@@ -4,6 +4,37 @@
 'use strict';
 const INBOX_FOLDER_NAME = 'Scrapbook Inbox';
 const IB = { items: [], n: 0, busy: false, paste: '' };
+/* IndexedDB keeps pending words and actual image bytes across app closes.
+   This database is separate from all existing scrapbook pages and photos. */
+const InboxDisk = {
+  db: null, ready: false, tail: Promise.resolve(),
+  async init() {
+    this.db = await new Promise((resolve, reject) => {
+      const r = indexedDB.open('my-scrapbook-inbox', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('state');
+      r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
+    });
+    const saved = await new Promise((resolve, reject) => {
+      const tx = this.db.transaction('state'), r = tx.objectStore('state').get('pending');
+      tx.oncomplete = () => resolve(r.result); tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+    if (saved && Array.isArray(saved.items)) {
+      IB.n = Math.max(IB.n, saved.n || 0);
+      IB.items = saved.items.map(it => Object.assign({}, it, { url: it.blob ? URL.createObjectURL(it.blob) : '' }));
+    }
+    this.ready = true;
+  },
+  save() {
+    if (!this.ready) return Promise.reject(new Error('Inbox storage is unavailable.'));
+    const value = { n: IB.n, items: IB.items.map(it => { const copy = Object.assign({}, it); delete copy.url; return copy; }) };
+    const write = () => new Promise((resolve, reject) => {
+      const tx = this.db.transaction('state', 'readwrite'); tx.objectStore('state').put(value, 'pending');
+      tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+    const result = this.tail.catch(() => {}).then(write); this.tail = result; return result;
+  }
+};
+function inboxKeep() { return InboxDisk.save().catch(() => { toast('Your waiting inbox could not be saved. Keep this page open and try again.', 'warn'); }); }
 const pad2 = n => String(n).padStart(2, '0');
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -132,8 +163,8 @@ function ibFromText(text, src) {
 
 /* ---------- the waiting list ---------- */
 function ibDup(it) {
-  if (it.kind === 'story') { const t = ibNorm(it.title), s = ibNorm(it.story); return Array.from(S.memories.values()).some(m => !m.deleted && ibNorm(m.title) === t && ibNorm(m.story) === s); }
-  if (it.kind === 'aff') { const t = ibNorm(it.text); return Array.from(S.affirmations.values()).some(a => ibNorm(a.text) === t); }
+  if (it.kind === 'story') { const t = ibNorm(it.title), s = ibNorm(it.story); return Array.from(S.memories.values()).some(m => !m.deleted && m.when && m.when.date === it.date && ibNorm(m.title) === t && ibNorm(m.story) === s); }
+  if (it.kind === 'aff') { const t = ibNorm(it.text); return Array.from(S.affirmations.values()).some(a => a.date === it.date && ibNorm(a.text) === t); }
   return false;
 }
 function ibAdd(items, opts) {
@@ -141,7 +172,7 @@ function ibAdd(items, opts) {
   items.forEach(it => {
     if (opts.fid) it.fid = opts.fid; if (opts.name && !it.name) it.name = opts.name;
     if (it.kind === 'pic') { try { it.url = URL.createObjectURL(it.blob); } catch (e) { it.url = ''; } }
-    if (ibDup(it) || IB.items.some(x => x.kind === it.kind && x.kind !== 'pic' && ibNorm(x.title + x.story + x.text) === ibNorm(it.title + it.story + it.text))) { dups++; return; }
+    if (ibDup(it) || IB.items.some(x => x.kind === it.kind && x.kind !== 'pic' && x.date === it.date && ibNorm(x.title + x.story + x.text) === ibNorm(it.title + it.story + it.text))) { dups++; return; }
     fresh.push(it); IB.items.push(it);
   });
   /* a picture is taped to the story it arrived with: the one with the same file name, or the only story waiting. Her own choice is never overridden. */
@@ -150,10 +181,17 @@ function ibAdd(items, opts) {
     const byName = base(p) && stories.find(s => base(s) === base(p));
     if (byName) p.goes = byName.key; else if (stories.length === 1) p.goes = stories[0].key;
   });
+  if (fresh.length && InboxDisk.ready) inboxKeep();
   return { added: fresh.length, dups };
 }
 function ibItem(key) { return IB.items.find(x => x.key === key); }
-function ibDrop(it) { if (typeof magicReceipt === 'function') magicReceipt(it); if (it.url) { try { URL.revokeObjectURL(it.url); } catch (e) { /* gone already */ } } IB.items = IB.items.filter(x => x !== it); IB.items.forEach(x => { if (x.goes === it.key) x.goes = 'collection'; }); }
+function ibDrop(it, saved) {
+  if (typeof magicReceipt === 'function') magicReceipt(it, saved === true ? 'saved' : 'dismissed');
+  if (it.url) { try { URL.revokeObjectURL(it.url); } catch (e) { /* gone already */ } }
+  IB.items = IB.items.filter(x => x !== it);
+  if (!saved) IB.items.forEach(x => { if (x.goes === it.key) x.goes = 'collection'; });
+  inboxKeep();
+}
 function ibSay(r, what) {
   if (r.added) toast(r.added + (r.added === 1 ? ' thing is' : ' things are') + ' waiting below' + (r.dups ? ' (' + r.dups + ' already in your scrapbook)' : ''), 'ok', 3200);
   else if (r.dups) toast('That is already in your scrapbook, so nothing was added twice.', 'ok', 4200);
@@ -242,58 +280,72 @@ function inboxNote() {
 }
 
 /* ---------- putting it all into the scrapbook ---------- */
-async function inboxCommit() {
-  if (IB.busy) return; $$('[data-change="ib-f"]').forEach(el => ibField(el));
-  const todo = IB.items.filter(x => x.on); if (!todo.length) { toast('Tick at least one thing to add.', 'warn'); return; }
+async function inboxCommit(opts) {
+  opts = opts || {};
+  if (IB.busy) return; if (!opts.magicOnly) $$('[data-change="ib-f"]').forEach(el => ibField(el));
+  if (typeof magic !== 'undefined' && magic.busy) { toast('Your memories are arriving. Please try Add again in a moment.', 'warn'); return; }
+  if (!InboxDisk.ready) { toast('Your waiting inbox could not be opened. Your saved pages are safe.', 'warn'); return; }
+  const todo = IB.items.filter(x => x.on && (!opts.magicOnly || (x.src === 'magic' && x.magicId))); if (!todo.length) { if (!opts.magicOnly) toast('Tick at least one thing to add.', 'warn'); return; }
   const pics = todo.filter(x => x.kind === 'pic');
   if (pics.length && !S.caps.assets) { toast("Pictures can't be kept in this browser. Try opening your scrapbook in Chrome.", 'warn'); if (pics.length === todo.length) return; }
   IB.busy = true; const t = toast('Adding to your scrapbook…', 'busy', 0);
   const memOf = {}; const done = []; let pages = 0, affs = 0, pix = 0, failed = 0, firstPage = '';
   try {
-    todo.filter(x => x.kind === 'story').forEach(it => {
-      const id = createMem({ title: it.title.trim().slice(0, 90), story: it.story.trim(), type: 'daily', when: { kind: 'date', date: ibDate(it.date) || todayISO() }, cats: it.cats || [], from: 'inbox' });
-      memOf[it.key] = id; pages++; firstPage = firstPage || id; done.push(it);
-    });
-    todo.filter(x => x.kind === 'aff').forEach(it => {
+    await InboxDisk.save();
+    for (const it of todo.filter(x => x.kind === 'story')) {
+      const old = it.magicId && Array.from(S.memories.entries()).find(([id,m]) => m.magicId === it.magicId);
+      const id = old ? old[0] : createMem({ title: it.title.trim().slice(0, 90), story: it.story.trim(), type: 'daily', when: { kind: 'date', date: ibDate(it.date) || todayISO() }, cats: it.cats || [], from: 'inbox', ...(it.magicId ? { magicId: it.magicId } : {}) });
+      IB.items.filter(p => p.kind === 'pic' && p.goes === it.key).forEach(p => { p.goes = 'mem:' + id; p.chosen = true; });
+      memOf[it.key] = id; if (!old) pages++; firstPage = firstPage || id; done.push(it);
+      await InboxDisk.save();
+    }
+    for (const it of todo.filter(x => x.kind === 'aff')) {
+      if (it.magicId && Array.from(S.affirmations.values()).some(a => a.magicId === it.magicId)) { done.push(it); continue; }
       const date = ibDate(it.date) || todayISO(); const id = date + '-x' + newId();
-      Store.put('affirmations', id, { text: ibAffText(it.text), intro: 'A little note for you', date, slot: 'am', art: pickArt(id), fav: false, source: 'chatgpt', createdAt: new Date().toISOString() });
+      Store.put('affirmations', id, { text: ibAffText(it.text), intro: 'A little note for you', date, slot: 'am', art: pickArt(id), fav: false, source: 'chatgpt', createdAt: new Date().toISOString(), ...(it.magicId ? { magicId: it.magicId } : {}) });
       affs++; done.push(it);
-    });
+    }
     if (S.caps.assets) for (const it of pics) {
       try {
         t.textContent = 'Taping in picture ' + (pix + failed + 1) + ' of ' + pics.length + '…';
         const date = ibDate(it.date) || todayISO(); const caption = String(it.caption || '').trim().slice(0, 140);
-        const pid = await storePhotoFile(it.blob, { kind: 'illustration', date, caption, from: 'inbox' });
         let mid = it.goes && it.goes.indexOf('mem:') === 0 ? it.goes.slice(4) : memOf[it.goes];
+        if (it.goes && /^i\d+$/.test(it.goes) && !mid) throw Error('Its story is still waiting.');
         if (it.goes === 'new') { mid = createMem({ title: caption || 'A new picture', type: 'daily', when: { kind: 'date', date }, from: 'inbox' }); pages++; firstPage = firstPage || mid; }
+        const old = it.magicId && Array.from(S.photos.entries()).find(([id,p]) => p.magicId === it.magicId);
+        const pid = old ? old[0] : await storePhotoFile(it.blob, { kind: 'illustration', date, caption, from: 'inbox', ...(it.magicId ? { magicId: it.magicId, sourceDigest: it.sourceDigest } : {}) });
         const m = mid && S.memories.get(mid);
-        if (m && !m.deleted) saveMem(mid, { photos: (m.photos || []).concat([{ pid, caption }]), cover: m.cover || pid });
+        if (mid && (!m || m.deleted)) throw Error('Its story could not be found.');
+        if (m && !m.deleted && !(m.photos || []).some(p => p.pid === pid)) saveMem(mid, { photos: (m.photos || []).concat([{ pid, caption }]), cover: m.cover || pid });
         pix++; done.push(it);
       } catch (e) { failed++; it.err = UPLOAD_COPY[e && e.code] || "This picture couldn't be added. Please try it again."; }
     }
   } catch (e) { toast("Something interrupted that. What was added is safe; the rest is still waiting below.", 'warn'); }
-  done.forEach(ibDrop);
+  done.forEach(it => ibDrop(it, true));
+  try { await InboxDisk.save(); } catch (e) { toast('Some waiting-list changes could not be saved. Saved pages will be checked before retrying.', 'warn'); }
   t.remove(); IB.busy = false;
   const bits = []; if (pages) bits.push(pages + (pages === 1 ? ' page' : ' pages')); if (pix) bits.push(pix + (pix === 1 ? ' picture' : ' pictures')); if (affs) bits.push(affs + (affs === 1 ? ' affirmation' : ' affirmations'));
   if (bits.length) toast('Added ' + bits.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to your scrapbook', 'ok', 3600);
   if (failed) toast(failed + (failed === 1 ? " picture couldn't" : " pictures couldn't") + ' be added and ' + (failed === 1 ? 'is' : 'are') + ' still waiting below.', 'warn');
-  if (pages === 1 && !IB.items.length && firstPage) go('page-' + firstPage); else render();
+  if (!opts.magicOnly && pages === 1 && !IB.items.length && firstPage) go('page-' + firstPage); else render();
+  return { pages, pix, affs, failed };
 }
 ACT['ib-commit'] = () => { inboxCommit(); };
 ACT['ib-clear'] = async () => {
   const ok = await confirmBox('Clear the waiting list?', 'Nothing here has been added to your scrapbook yet. Your scrapbook itself is not touched.', 'Clear the list'); if (!ok) return;
-  IB.items.slice().forEach(ibDrop); render();
+  IB.items.slice().forEach(it => ibDrop(it, false)); render();
 };
 ACT['ib-x'] = el => { const it = ibItem(el.dataset.k); if (!it) return; ibDrop(it); render(); };
 ACT['ib-flip'] = el => {
   const it = ibItem(el.dataset.k); if (!it) return; $$('[data-change="ib-f"]').forEach(x => ibField(x));
   if (it.kind === 'story') { it.kind = 'aff'; it.text = ibAffText((it.story || it.title)); } else if (it.kind === 'aff') { it.kind = 'story'; it.story = String(it.text).replace(/\*/g, ''); it.title = it.title || ''; }
-  render();
+  inboxKeep(); render();
 };
 function ibField(el) {
   const it = ibItem(el.dataset.k); if (!it) return; const f = el.dataset.f;
   if (f === 'on') it.on = el.checked; else if (f === 'date') it.date = ibDate(el.value) || it.date; else it[f] = el.value;
   if (f === 'goes') it.chosen = true;
+  inboxKeep();
 }
 ONCHANGE['ib-f'] = el => { ibField(el); if (el.dataset.f === 'on') { const b = $('#ib-commit span'); const n = IB.items.filter(x => x.on).length; if (b) b.textContent = n ? 'Add ' + n + (n === 1 ? ' thing' : ' things') + ' to my scrapbook' : 'Nothing ticked yet'; } };
 
